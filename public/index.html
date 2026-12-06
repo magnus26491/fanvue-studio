@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Studio</title>
+<style>
+  :root { --bg:#111214; --panel:#1b1c20; --line:#2c2d33; --text:#ececf0; --muted:#9a9ba6; --accent:#e2466b; --ok:#3fb37f; --warn:#e0a33a; --bad:#e25b5b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.8rem 1.2rem; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  header h1 { font-size:1.1rem; margin:0 1rem 0 0; }
+  nav { display:flex; gap:.3rem; flex-wrap:wrap; }
+  nav button { background:none; border:0; color:var(--muted); padding:.45rem .8rem; border-radius:8px; cursor:pointer; font-size:.95rem; }
+  nav button.on { background:var(--panel); color:var(--text); }
+  .chips { margin-left:auto; display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; }
+  .chip { font-size:.8rem; padding:.25rem .6rem; border-radius:999px; background:var(--panel); border:1px solid var(--line); }
+  .chip.ok { border-color:var(--ok); } .chip.warn { border-color:var(--warn); }
+  main { padding:1.2rem; max-width:1200px; margin:0 auto; }
+  section { display:none; } section.on { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1rem 1.1rem; margin-bottom:1rem; }
+  .card h2 { font-size:1rem; margin:0 0 .7rem; }
+  .row { display:flex; gap:.8rem; flex-wrap:wrap; } .row > * { flex:1 1 180px; }
+  label { display:block; font-size:.8rem; color:var(--muted); margin:.5rem 0 .2rem; }
+  input, select, textarea { width:100%; background:#141519; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:.55rem .6rem; font:inherit; }
+  textarea { min-height:70px; resize:vertical; }
+  button.btn { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:.55rem 1rem; font-weight:600; cursor:pointer; margin-top:.7rem; }
+  button.ghost { background:none; border:1px solid var(--line); color:var(--text); border-radius:8px; padding:.35rem .7rem; cursor:pointer; font-size:.85rem; }
+  button:disabled { opacity:.5; cursor:default; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:.8rem; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; position:relative; }
+  .tile.sel { outline:2px solid var(--accent); }
+  .tile .media { aspect-ratio:3/4; background:#0b0b0d; display:grid; place-items:center; color:var(--muted); font-size:.8rem; }
+  .tile img, .tile video { width:100%; height:100%; object-fit:cover; display:block; }
+  .tile .meta { padding:.5rem .6rem; font-size:.8rem; }
+  .tile .acts { display:flex; gap:.3rem; padding:0 .6rem .6rem; flex-wrap:wrap; }
+  .tile input[type=checkbox] { position:absolute; top:.5rem; left:.5rem; width:20px; height:20px; }
+  .badge { display:inline-block; font-size:.72rem; padding:.1rem .45rem; border-radius:6px; background:#26272d; }
+  .s-ready,.s-posted { color:var(--ok); } .s-failed,.s-rejected { color:var(--bad); } .s-review { color:var(--warn); }
+  .err { color:var(--bad); font-size:.78rem; word-break:break-word; }
+  .muted { color:var(--muted); font-size:.85rem; }
+  table { width:100%; border-collapse:collapse; font-size:.88rem; } td, th { padding:.45rem .4rem; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  .snips { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.4rem; } .snips button { font-size:.78rem; }
+  #toast { position:fixed; bottom:1rem; right:1rem; background:var(--panel); border:1px solid var(--line); padding:.7rem 1rem; border-radius:10px; display:none; max-width:420px; z-index:9; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Studio</h1>
+  <nav>
+    <button data-tab="create" class="on">Create</button>
+    <button data-tab="review">Review <span id="reviewCount"></span></button>
+    <button data-tab="library">Library</button>
+    <button data-tab="posts">Posts</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+  <div class="chips">
+    <span id="chipFanvue" class="chip">Fanvue…</span>
+    <span id="chipGems" class="chip">Promptchan…</span>
+    <form method="post" action="/logout" style="margin:0"><button class="ghost">Log out</button></form>
+  </div>
+</header>
+
+<main>
+  <div id="setupCard" class="card hidden"></div>
+
+  <!-- CREATE -->
+  <section id="create" class="on">
+    <div class="row">
+      <div class="card">
+        <h2>Create photos</h2>
+        <label>What's in the shot (outfit, pose, setting, mood)? Her look is added automatically.</label>
+        <textarea id="phPrompt" placeholder="e.g. red lace lingerie, sitting on the edge of the bed, morning light, playful smile"></textarea>
+        <div class="row">
+          <div><label>How many</label><input id="phCount" type="number" min="1" max="8" value="4"></div>
+          <div><label>Shape</label><select id="phAspect"><option>Portrait</option><option>Square</option><option>Wide</option></select></div>
+          <div><label>Label (optional)</label><input id="phLabel" placeholder="Red lace set"></div>
+        </div>
+        <button class="btn" id="phGo">Create photos</button>
+      </div>
+      <div class="card">
+        <h2>Create videos</h2>
+        <label>Start from</label>
+        <select id="vdFrom"><option value="">Text: a new scene with her look</option></select>
+        <label>What happens (motion, action, camera)</label>
+        <textarea id="vdPrompt" placeholder="e.g. she turns towards the camera, bites her lip and slowly leans closer"></textarea>
+        <div class="row">
+          <div><label>Type</label><select id="vdModel"><option value="v4">v4: best motion, no voice</option><option value="v4-voice">v4-voice: she speaks</option></select></div>
+          <div><label>How many</label><input id="vdCount" type="number" min="1" max="5" value="1"></div>
+          <div><label>Shape</label><select id="vdAspect"><option>Portrait</option><option>Wide</option><option>Square</option></select></div>
+        </div>
+        <div id="voiceOpts" class="row hidden">
+          <div style="flex-basis:100%"><label>Spoken line (custom orders: put their name here)</label><input id="vdLine" maxlength="400" placeholder="Hey you... I made this just for you"></div>
+          <div><label>Tone</label><select id="vdTone"><option>playful</option><option>seductive</option><option>whisper</option><option>neutral</option></select></div>
+          <div><label>Length</label><select id="vdLen"><option value="6">6 s</option><option value="10">10 s</option></select></div>
+        </div>
+        <label>Label (optional)</label><input id="vdLabel" placeholder="Bedroom tease">
+        <button class="btn" id="vdGo">Create videos</button>
+        <p class="muted">Promptchan allows one video submit a minute, so several videos are queued and made one by one.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Add something you made yourself</h2>
+      <div class="row">
+        <div style="flex:3"><label>Direct https link to the file</label><input id="urlUrl" placeholder="https://..."></div>
+        <div><label>Kind</label><select id="urlKind"><option value="video">Video</option><option value="image">Photo</option></select></div>
+        <div><label>Label</label><input id="urlLabel"></div>
+      </div>
+      <button class="btn" id="urlGo">Add</button>
+    </div>
+  </section>
+
+  <!-- REVIEW -->
+  <section id="review">
+    <div class="card"><h2>Waiting for your OK</h2>
+      <p class="muted">Approved items are uploaded to your Fanvue vault and become available for posts. Rejected ones are never uploaded.</p>
+      <button class="ghost" id="approveAll">Approve all shown</button>
+    </div>
+    <div class="grid" id="reviewGrid"></div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section id="library">
+    <div class="card">
+      <div class="row" style="align-items:end">
+        <div><label>Show</label><select id="libFilter">
+          <option value="ready">Ready to post</option>
+          <option value="pending,submitted,review,approved,uploading">In progress</option>
+          <option value="failed,rejected">Failed / rejected</option>
+          <option value="">Everything</option></select></div>
+        <div style="flex:2"><p class="muted" id="selInfo">Tick ready items, then build a post from them.</p></div>
+        <div><button class="btn" id="toCompose" disabled>Build post from selected</button></div>
+      </div>
+    </div>
+    <div class="grid" id="libGrid"></div>
+  </section>
+
+  <!-- POSTS -->
+  <section id="posts">
+    <div class="card">
+      <h2>New post</h2>
+      <div id="composeMedia" class="muted">No media picked. Go to Library and tick ready items.</div>
+      <div class="row">
+        <div style="flex:2"><label>Price preset</label><select id="pPreset"></select></div>
+        <div><label>Price ($, 0 = free)</label><input id="pPrice" type="number" min="0" step="0.01" value="0"></div>
+        <div><label>Who sees it</label><select id="pAudience"><option value="subscribers">Subscribers</option><option value="followers-and-subscribers">Followers + subscribers</option></select></div>
+      </div>
+      <label>Caption <span id="discNote"></span></label>
+      <textarea id="pCaption" maxlength="4800"></textarea>
+      <div class="snips" id="snips"></div>
+      <div class="row">
+        <div><label>Publish at (your local time, blank = as soon as ready)</label><input id="pWhen" type="datetime-local"></div>
+        <div><label>Free preview (paid posts)</label><select id="pPreview"><option value="">None</option></select></div>
+      </div>
+      <button class="btn" id="pGo">Queue post</button>
+    </div>
+    <div class="card"><h2>Posts</h2><table><thead><tr><th>#</th><th>Media</th><th>Price</th><th>When</th><th>Status</th><th></th></tr></thead><tbody id="postRows"></tbody></table></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings">
+    <div class="card">
+      <h2>Persona</h2>
+      <div class="row">
+        <div><label>Name</label><input id="sName"></div>
+        <div><label>Age (21+)</label><input id="sAge" type="number" min="21"></div>
+        <div><label>Promptchan model</label><input id="sModel"></div>
+        <div style="flex:2"><label>Character image id (from her saved reference photo)</label><input id="sChar" placeholder="paste the saved image id"></div>
+      </div>
+      <label>Her look (added to every prompt, keeps her consistent)</label><textarea id="sLook"></textarea>
+      <label>Never generate (negative prompt)</label><textarea id="sNeg"></textarea>
+      <label>Reference portrait prompt (use on the Promptchan website to make her first saved image)</label><textarea id="sBase"></textarea>
+      <label>Fanvue bio (paste into your profile; must say she is AI)</label><textarea id="sBio"></textarea>
+      <label>Caption style notes</label><textarea id="sStyle"></textarea>
+      <button class="btn" id="sSave">Save persona</button>
+    </div>
+    <div class="card">
+      <h2>Price presets</h2>
+      <table><thead><tr><th>Group</th><th>Name</th><th>Price ($)</th><th>Audience</th><th>Note</th></tr></thead><tbody id="priceRows"></tbody></table>
+      <button class="btn" id="prSave">Save prices</button>
+    </div>
+    <div class="card">
+      <h2>Caption snippets</h2>
+      <label>One per line. They appear as quick-insert buttons under the caption box.</label>
+      <textarea id="capText" style="min-height:180px"></textarea>
+      <button class="btn" id="capSave">Save snippets</button>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const money = (c) => c ? '$' + (c / 100).toFixed(2) : 'Free';
+let STATE = null, selected = new Set(), mediaCache = [];
+
+function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.style.borderColor = bad ? 'var(--bad)' : 'var(--line)'; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 5000); }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (res.status === 401) { location.href = '/login'; throw new Error('Logged out'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
+  return data;
+}
+async function act(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; } }
+
+// tabs
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === t));
+  if (t === 'review') loadReview(); if (t === 'library') loadLibrary(); if (t === 'posts') loadPosts(); if (t === 'settings') fillSettings();
+}
+
+async function loadState() {
+  STATE = await api('/api/state');
+  const f = $('chipFanvue');
+  if (STATE.fanvueConnected) { f.textContent = 'Fanvue connected'; f.className = 'chip ok'; }
+  else { f.innerHTML = STATE.fanvueConfigured ? '<a href="/connect/fanvue" style="color:inherit">Connect Fanvue</a>' : 'Fanvue app not set'; f.className = 'chip warn'; }
+  const g = $('chipGems');
+  g.textContent = STATE.promptchanEnabled ? ('Gems: ' + (STATE.gems ?? '?')) : 'Promptchan key not set';
+  g.className = 'chip ' + (STATE.promptchanEnabled ? 'ok' : 'warn');
+  const n = STATE.mediaCounts.review || 0; $('reviewCount').textContent = n ? '(' + n + ')' : '';
+  $('discNote').textContent = STATE.disclosureTag ? '(' + STATE.disclosureTag + ' is added automatically)' : '';
+
+  const steps = [];
+  if (!STATE.fanvueConfigured) steps.push('Create a Fanvue app with redirect URI <code>' + esc(STATE.redirectUri) + '</code>, then add <code>FANVUE_CLIENT_ID</code> and <code>FANVUE_CLIENT_SECRET</code> on Railway.');
+  else if (!STATE.fanvueConnected) steps.push('<a href="/connect/fanvue">Connect your Fanvue account</a>.');
+  if (!STATE.promptchanEnabled) steps.push('Add <code>PROMPTCHAN_API_KEY</code> on Railway to generate from here (until then, use "Add something you made yourself").');
+  if (!STATE.settings.persona.characterImageId) steps.push('Make her reference portrait on Promptchan (Settings has the prompt), save it, and paste its image id into Settings → Persona.');
+  $('setupCard').classList.toggle('hidden', !steps.length);
+  $('setupCard').innerHTML = '<h2>Setup</h2><ol>' + steps.map((s) => '<li>' + s + '</li>').join('') + '</ol>';
+
+  $('pPreset').innerHTML = '<option value="">Custom</option>' + STATE.settings.prices.filter((p) => p.key !== 'sub').map((p) => '<option value="' + esc(p.key) + '">' + esc(p.group + ' · ' + p.label + ' · ' + money(p.cents)) + '</option>').join('');
+  $('snips').innerHTML = STATE.settings.captions.map((c, i) => '<button class="ghost" data-i="' + i + '">' + esc(c.length > 38 ? c.slice(0, 38) + '…' : c) + '</button>').join('');
+  $('snips').querySelectorAll('button').forEach((b) => b.onclick = () => { $('pCaption').value = STATE.settings.captions[b.dataset.i]; });
+}
+
+// ---- create ----
+$('vdModel').onchange = () => $('voiceOpts').classList.toggle('hidden', $('vdModel').value !== 'v4-voice');
+$('phGo').onclick = (e) => act(e.target, async () => {
+  const r = await api('/api/media/photos', { method: 'POST', body: { prompt: $('phPrompt').value, count: $('phCount').value, aspect: $('phAspect').value, label: $('phLabel').value } });
+  toast(r.ids.length + ' photo(s) queued. They appear in Review when done.'); loadState();
+});
+$('vdGo').onclick = (e) => act(e.target, async () => {
+  const r = await api('/api/media/videos', { method: 'POST', body: { prompt: $('vdPrompt').value, videoModel: $('vdModel').value, count: $('vdCount').value, aspect: $('vdAspect').value, fromMediaId: $('vdFrom').value || undefined, dialogue: $('vdLine').value, tone: $('vdTone').value, length: $('vdLen').value, label: $('vdLabel').value } });
+  toast(r.ids.length + ' video(s) queued (about a minute apart).'); loadState();
+});
+$('urlGo').onclick = (e) => act(e.target, async () => {
+  await api('/api/media/url', { method: 'POST', body: { url: $('urlUrl').value, kind: $('urlKind').value, label: $('urlLabel').value } });
+  $('urlUrl').value = ''; toast('Added. It will appear in Review.'); loadState();
+});
+async function loadPhotoSources() {
+  const items = await api('/api/media?status=review,approved,uploading,ready');
+  const photos = items.filter((m) => m.kind === 'image' && m.promptchan_image_id);
+  $('vdFrom').innerHTML = '<option value="">Text: a new scene with her look</option>' + photos.map((m) => '<option value="' + m.id + '">Animate photo #' + m.id + ' · ' + esc(m.label) + '</option>').join('');
+}
+
+// ---- tiles ----
+function mediaEl(m) {
+  if (!m.has_preview) return '<div class="media">' + esc(m.status) + '…</div>';
+  const src = '/api/media/' + m.id + '/preview';
+  return '<div class="media">' + (m.kind === 'image' ? '<img loading="lazy" src="' + src + '">' : '<video src="' + src + '" controls preload="metadata" playsinline onerror="if(!this.dataset.r){this.dataset.r=1;this.src=\'' + src + '?refresh=1\'}"></video>') + '</div>';
+}
+function tile(m, opts = {}) {
+  return '<div class="tile' + (selected.has(String(m.id)) ? ' sel' : '') + '" data-id="' + m.id + '">' +
+    (opts.select && m.status === 'ready' ? '<input type="checkbox" ' + (selected.has(String(m.id)) ? 'checked' : '') + '>' : '') +
+    mediaEl(m) +
+    '<div class="meta">#' + m.id + ' · ' + (m.kind === 'image' ? 'Photo' : 'Video') + ' · <span class="badge s-' + m.status + '">' + m.status + '</span><br>' + esc(m.label) +
+    (m.last_error ? '<div class="err">' + esc(m.last_error) + '</div>' : '') + '</div>' +
+    '<div class="acts">' + (opts.review ? '<button class="ghost" data-a="approve">Approve</button><button class="ghost" data-a="reject">Reject</button>' : '') +
+    (m.status === 'failed' ? '<button class="ghost" data-a="retry">Retry</button><button class="ghost" data-a="reject">Discard</button>' : '') + '</div></div>';
+}
+function wireTiles(grid, reload) {
+  grid.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => act(b, async () => {
+    await api('/api/media/' + b.closest('.tile').dataset.id + '/' + b.dataset.a, { method: 'POST' }); await reload(); loadState();
+  }));
+  grid.querySelectorAll('input[type=checkbox]').forEach((c) => c.onchange = () => {
+    const id = c.closest('.tile').dataset.id; c.checked ? selected.add(id) : selected.delete(id);
+    c.closest('.tile').classList.toggle('sel', c.checked); updateSel();
+  });
+}
+
+async function loadReview() {
+  const items = await api('/api/media?status=review');
+  $('reviewGrid').innerHTML = items.length ? items.map((m) => tile(m, { review: true })).join('') : '<p class="muted">Nothing waiting.</p>';
+  wireTiles($('reviewGrid'), loadReview);
+}
+$('approveAll').onclick = (e) => act(e.target, async () => {
+  for (const t of $('reviewGrid').querySelectorAll('.tile')) await api('/api/media/' + t.dataset.id + '/approve', { method: 'POST' });
+  await loadReview(); loadState();
+});
+
+async function loadLibrary() {
+  const f = $('libFilter').value;
+  mediaCache = await api('/api/media' + (f ? '?status=' + f : ''));
+  $('libGrid').innerHTML = mediaCache.length ? mediaCache.map((m) => tile(m, { select: true })).join('') : '<p class="muted">Nothing here yet.</p>';
+  wireTiles($('libGrid'), loadLibrary); updateSel();
+}
+$('libFilter').onchange = loadLibrary;
+function updateSel() {
+  const ids = [...selected];
+  $('selInfo').textContent = ids.length ? ids.length + ' selected: #' + ids.join(', #') : 'Tick ready items, then build a post from them.';
+  $('toCompose').disabled = !ids.length;
+}
+$('toCompose').onclick = () => showTab('posts');
+
+// ---- posts ----
+function renderCompose() {
+  const ids = [...selected];
+  $('composeMedia').innerHTML = ids.length ? 'Media: ' + ids.map((id) => '<span class="badge">#' + id + '</span>').join(' ') + ' <button class="ghost" id="clearSel">Clear</button>' : 'No media picked. Go to Library and tick ready items.';
+  if ($('clearSel')) $('clearSel').onclick = () => { selected.clear(); renderCompose(); };
+  $('pPreview').innerHTML = '<option value="">None</option>' + ids.map((id) => '<option value="' + id + '">#' + id + '</option>').join('');
+}
+$('pPreset').onchange = () => {
+  const p = STATE.settings.prices.find((x) => x.key === $('pPreset').value);
+  if (p) { $('pPrice').value = (p.cents / 100).toFixed(2); $('pAudience').value = p.audience; }
+};
+$('pGo').onclick = (e) => act(e.target, async () => {
+  const when = $('pWhen').value ? new Date($('pWhen').value).toISOString() : undefined;
+  await api('/api/posts', { method: 'POST', body: { mediaIds: [...selected], priceCents: Math.round(Number($('pPrice').value || 0) * 100), audience: $('pAudience').value, caption: $('pCaption').value, publishAt: when, previewMediaId: $('pPreview').value || undefined } });
+  selected.clear(); $('pCaption').value = ''; $('pWhen').value = ''; renderCompose(); loadPosts(); toast('Post queued.');
+});
+async function loadPosts() {
+  renderCompose();
+  const rows = await api('/api/posts');
+  $('postRows').innerHTML = rows.map((p) => '<tr><td>' + p.id + '</td><td>' + p.media_ids.map((i) => '#' + i).join(' ') + '</td><td>' + money(p.price_cents) + '</td><td>' + (p.publish_at ? new Date(p.publish_at).toLocaleString() : 'asap') + '</td><td><span class="badge s-' + p.status + '">' + p.status + '</span>' + (p.last_error ? '<div class="err">' + esc(p.last_error) + '</div>' : '') + '<div class="muted">' + esc((p.caption || '').slice(0, 80)) + '</div></td><td>' +
+    (['queued', 'failed'].includes(p.status) ? '<button class="ghost" data-p="' + p.id + '" data-a="cancel">Cancel</button>' : '') + (p.status === 'failed' ? ' <button class="ghost" data-p="' + p.id + '" data-a="retry">Retry</button>' : '') + '</td></tr>').join('') || '<tr><td colspan="6" class="muted">No posts yet.</td></tr>';
+  $('postRows').querySelectorAll('[data-p]').forEach((b) => b.onclick = () => act(b, async () => { await api('/api/posts/' + b.dataset.p + '/' + b.dataset.a, { method: 'POST' }); loadPosts(); }));
+}
+
+// ---- settings ----
+function fillSettings() {
+  const p = STATE.settings.persona;
+  $('sName').value = p.name; $('sAge').value = p.age; $('sModel').value = p.imageModel; $('sChar').value = p.characterImageId;
+  $('sLook').value = p.lookPrompt; $('sNeg').value = p.negativePrompt; $('sBase').value = p.basePortraitPrompt; $('sBio').value = p.bio; $('sStyle').value = p.captionStyle;
+  $('priceRows').innerHTML = STATE.settings.prices.map((x, i) => '<tr data-i="' + i + '"><td>' + esc(x.group) + '</td><td><input data-f="label" value="' + esc(x.label) + '"></td><td><input data-f="cents" type="number" min="0" step="0.01" value="' + (x.cents / 100).toFixed(2) + '"></td><td>' + (x.audience === 'subscribers' ? 'Subscribers' : 'Followers + subs') + '</td><td class="muted">' + esc(x.note) + '</td></tr>').join('');
+  $('capText').value = STATE.settings.captions.join('\n');
+}
+$('sSave').onclick = (e) => act(e.target, async () => {
+  await api('/api/settings/persona', { method: 'PUT', body: { name: $('sName').value, age: Number($('sAge').value), imageModel: $('sModel').value, characterImageId: $('sChar').value.trim(), lookPrompt: $('sLook').value, negativePrompt: $('sNeg').value, basePortraitPrompt: $('sBase').value, bio: $('sBio').value, captionStyle: $('sStyle').value } });
+  await loadState(); toast('Persona saved.');
+});
+$('prSave').onclick = (e) => act(e.target, async () => {
+  const prices = STATE.settings.prices.map((x, i) => { const tr = $('priceRows').querySelector('tr[data-i="' + i + '"]'); return { ...x, label: tr.querySelector('[data-f=label]').value, cents: Math.round(Number(tr.querySelector('[data-f=cents]').value) * 100) }; });
+  await api('/api/settings/prices', { method: 'PUT', body: prices }); await loadState(); toast('Prices saved.');
+});
+$('capSave').onclick = (e) => act(e.target, async () => {
+  await api('/api/settings/captions', { method: 'PUT', body: $('capText').value.split('\n').map((s) => s.trim()).filter(Boolean) }); await loadState(); toast('Snippets saved.');
+});
+
+// boot
+(async () => {
+  await loadState();
+  await loadPhotoSources();
+  if (new URLSearchParams(location.search).get('connected')) toast('Fanvue connected.');
+  setInterval(() => { loadState().catch(() => {}); if ($('review').classList.contains('on')) loadReview(); }, 20000);
+})();
+</script>
+</body>
+</html>
