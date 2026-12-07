@@ -8,7 +8,8 @@ import { ImageCreate, VideoSubmit, createImage, getGemsBalance, getVideoResult, 
 export type MediaSource =
   | { type: 'promptchan-video'; video: VideoSubmit }
   | { type: 'promptchan-image'; image: ImageCreate }
-  | { type: 'url'; url: string };
+  | { type: 'url'; url: string }
+  | { type: 'upload'; filename: string };
 
 interface MediaRow {
   id: string;
@@ -79,7 +80,7 @@ async function ensureGems(): Promise<Outcome | undefined> {
 const afterGenerate = () => (config.pipeline.requireApproval() ? 'review' : 'approved');
 
 async function mediaBytes(m: MediaRow): Promise<Uint8Array | 'expired'> {
-  if (m.kind === 'image' && m.image_bytes) return new Uint8Array(m.image_bytes);
+  if (m.image_bytes) return new Uint8Array(m.image_bytes);
   if (!m.preview_url) throw new PermanentError('Nothing to upload');
   const res = await fetch(m.preview_url);
   if ((res.status === 403 || res.status === 404 || res.status === 400) && m.source.type === 'promptchan-video') {
@@ -94,6 +95,7 @@ async function mediaStep(m: MediaRow): Promise<Outcome> {
     case 'pending': {
       const src = m.source;
       if (src.type === 'url') return { kind: 'advance', status: afterGenerate(), set: { preview_url: src.url } };
+      if (src.type === 'upload') return { kind: 'advance', status: 'approved' }; // normally inserted as approved
       const low = await ensureGems();
       if (low) {
         log(`media ${m.id}`, 'Gems below reserve; waiting an hour');
@@ -112,15 +114,25 @@ async function mediaStep(m: MediaRow): Promise<Outcome> {
         };
       }
       const img = await createImage({ ...src.image, count: 1, save_to_gallery: true }, m.idempotency_key);
-      const b64 = img.images?.[0];
-      if (!b64) throw new PermanentError('Promptchan returned no image');
+      // A gallery save answers with signed links (image_urls) instead of base64 images.
+      let bytes: Buffer;
+      if (img.images?.[0]) {
+        bytes = Buffer.from(img.images[0].replace(/^data:[^,]+,/, ''), 'base64');
+      } else if (img.image_urls?.[0]) {
+        const dl = await fetch(img.image_urls[0]);
+        if (!dl.ok) throw new TransientError(`Saved image download answered ${dl.status}`);
+        bytes = Buffer.from(await dl.arrayBuffer());
+      } else {
+        throw new PermanentError('Promptchan returned no image');
+      }
       log(`media ${m.id}`, `photo generated (${img.image_ids?.[0] ?? 'no id'})`);
       if (typeof img.gems === 'number') await kvSet('promptchan_gems', String(img.gems));
       return {
         kind: 'advance',
         status: afterGenerate(),
         set: {
-          image_bytes: Buffer.from(b64.replace(/^data:[^,]+,/, ''), 'base64'),
+          image_bytes: bytes,
+          mime: 'image/jpeg',
           promptchan_image_id: img.image_ids?.[0] ?? null,
           gems_cost: img.gems_cost ?? null,
         },
@@ -152,15 +164,19 @@ async function mediaStep(m: MediaRow): Promise<Outcome> {
         }
         throw new PermanentError('Video link expired and no fresh link was available');
       }
-      const ext = m.kind === 'image' ? 'jpg' : 'mp4';
-      const uuid = await uploadMedia(bytes, `media-${m.id}.${ext}`, m.label.slice(0, 80), m.kind);
+      const filename =
+        m.source.type === 'upload' ? m.source.filename : `media-${m.id}.${m.kind === 'image' ? 'jpg' : 'mp4'}`;
+      const uuid = await uploadMedia(bytes, filename, m.label.slice(0, 80), m.kind);
       log(`media ${m.id}`, `uploaded to Fanvue vault (${uuid})`);
       return { kind: 'advance', status: 'uploading', set: { fanvue_media_uuid: uuid } };
     }
 
     case 'uploading': {
       const s = await getMediaStatus(m.fanvue_media_uuid as string);
-      if (s.status === 'ready') return { kind: 'advance', status: 'ready' };
+      if (s.status === 'ready') {
+        // Uploaded videos now live in the Fanvue vault: drop the database copy to keep Postgres small.
+        return { kind: 'advance', status: 'ready', set: m.kind === 'video' ? { image_bytes: null } : {} };
+      }
       if (s.status === 'error') throw new PermanentError(`Fanvue media error: ${s.errorReason ?? 'unknown'}`);
       return { kind: 'wait', ms: 15_000 };
     }

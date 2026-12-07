@@ -210,14 +210,14 @@ export function buildApp() {
   });
 
   app.get('/api/media/:id/preview', async (req, res) => {
-    const r = await db().query<{ kind: string; image_bytes: Buffer | null; preview_url: string | null; source: MediaSource; promptchan_request_id: string | null }>(
-      'select kind, image_bytes, preview_url, source, promptchan_request_id from media_items where id = $1',
+    const r = await db().query<{ kind: string; image_bytes: Buffer | null; mime: string | null; preview_url: string | null; source: MediaSource; promptchan_request_id: string | null }>(
+      'select kind, image_bytes, mime, preview_url, source, promptchan_request_id from media_items where id = $1',
       [req.params.id],
     );
     const m = r.rows[0];
     if (!m) return res.status(404).end();
     res.setHeader('Cache-Control', 'private, max-age=300');
-    if (m.image_bytes) return res.type('jpeg').send(m.image_bytes);
+    if (m.image_bytes) return res.type(m.mime ?? 'image/jpeg').send(m.image_bytes);
     let url = m.preview_url;
     if (req.query.refresh && m.source.type === 'promptchan-video' && m.promptchan_request_id) {
       const fresh = await getVideoResult(m.promptchan_request_id).catch(() => undefined);
@@ -282,6 +282,7 @@ export function buildApp() {
     if (model === 'v4-voice') {
       video.dialogue = str(req.body.dialogue, 'spoken line', 400, false);
       video.dialogue_tone = oneOf(req.body.tone, 'tone', ['neutral', 'seductive', 'whisper', 'playful'] as const, 'playful');
+      video.dialogue_accent = oneOf(req.body.accent, 'accent', ['default', 'american', 'british', 'australian', 'latin', 'french'] as const, 'british');
       video.length = int(req.body.length, 'length', 6, 10, 6) === 10 ? 10 : 6;
       video.fps = 24;
       if (video.aspect === 'Square') video.aspect = 'Portrait';
@@ -289,6 +290,29 @@ export function buildApp() {
     const ids: string[] = [];
     for (let i = 0; i < count; i++) ids.push(await insertMedia('video', label, { type: 'promptchan-video', video }));
     res.json({ ids });
+  });
+
+  // Upload a file made elsewhere (e.g. on the Promptchan website). The body is the raw file.
+  // You chose it yourself, so it skips Review and goes straight to the Fanvue vault.
+  const UPLOAD_TYPES: Record<string, 'video' | 'image'> = {
+    'video/mp4': 'video', 'video/quicktime': 'video', 'video/webm': 'video',
+    'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image',
+  };
+  app.post('/api/media/upload', express.raw({ type: () => true, limit: '300mb' }), async (req, res) => {
+    const mime = String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+    const kind = UPLOAD_TYPES[mime];
+    if (!kind) throw new BadRequest(`Unsupported file type "${mime || 'unknown'}". Use MP4/MOV/WebM video or JPG/PNG/WebP photos.`);
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || body.length === 0) throw new BadRequest('The file is empty');
+    const rawName = decodeURIComponent(String(req.headers['x-filename'] ?? 'upload'));
+    const filename = rawName.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'upload';
+    const label = str(req.headers['x-label'] ? decodeURIComponent(String(req.headers['x-label'])) : undefined, 'label', 80, false) ?? filename;
+    const r = await db().query<{ id: string }>(
+      `insert into media_items (kind, label, source, status, image_bytes, mime)
+       values ($1, $2, $3, 'approved', $4, $5) returning id`,
+      [kind, label, JSON.stringify({ type: 'upload', filename }), body, mime],
+    );
+    res.json({ ids: [r.rows[0]!.id], kind });
   });
 
   app.post('/api/media/url', async (req, res) => {

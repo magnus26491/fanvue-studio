@@ -68,7 +68,17 @@
 
   <!-- CREATE -->
   <section id="create" class="on">
-    <div class="row">
+    <div class="card" id="uploadCard">
+      <h2>Upload videos and photos</h2>
+      <p class="muted">Made on the Promptchan website? Download the files, then drop them here. Uploads skip Review and go straight to your Fanvue vault, then appear in Library as ready to post.</p>
+      <div id="drop" style="border:2px dashed var(--line);border-radius:10px;padding:1.4rem;text-align:center;cursor:pointer">
+        <strong>Drop files here</strong> or click to choose<br><span class="muted">MP4 / MOV / WebM videos, JPG / PNG / WebP photos, up to 300 MB each</span>
+        <input id="upFiles" type="file" multiple accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp" class="hidden">
+      </div>
+      <div class="row"><div><label>Label for this batch (optional)</label><input id="upLabel" placeholder="e.g. Red lace set"></div></div>
+      <div id="upList" class="muted" style="margin-top:.6rem"></div>
+    </div>
+    <div class="row" id="genForms">
       <div class="card">
         <h2>Create photos</h2>
         <label>What's in the shot (outfit, pose, setting, mood)? Her look is added automatically.</label>
@@ -95,6 +105,7 @@
           <div style="flex-basis:100%"><label>Spoken line (custom orders: put their name here)</label><input id="vdLine" maxlength="400" placeholder="Hey you... I made this just for you"></div>
           <div><label>Tone</label><select id="vdTone"><option>playful</option><option>seductive</option><option>whisper</option><option>neutral</option></select></div>
           <div><label>Length</label><select id="vdLen"><option value="6">6 s</option><option value="10">10 s</option></select></div>
+          <div><label>Accent</label><select id="vdAccent"><option>british</option><option>american</option><option>australian</option><option>french</option><option>latin</option><option>default</option></select></div>
         </div>
         <label>Label (optional)</label><input id="vdLabel" placeholder="Bedroom tease">
         <button class="btn" id="vdGo">Create videos</button>
@@ -230,7 +241,8 @@ async function loadState() {
   const steps = [];
   if (!STATE.fanvueConfigured) steps.push('Create a Fanvue app with redirect URI <code>' + esc(STATE.redirectUri) + '</code>, then add <code>FANVUE_CLIENT_ID</code> and <code>FANVUE_CLIENT_SECRET</code> on Railway.');
   else if (!STATE.fanvueConnected) steps.push('<a href="/connect/fanvue">Connect your Fanvue account</a>.');
-  if (!STATE.promptchanEnabled) steps.push('Add <code>PROMPTCHAN_API_KEY</code> on Railway to generate from here (until then, use "Add something you made yourself").');
+  if (!STATE.promptchanEnabled) steps.push('No Promptchan API key yet: make videos and photos on the Promptchan website and upload them below. Generating from here switches on when <code>PROMPTCHAN_API_KEY</code> is added on Railway.');
+  document.querySelectorAll('#genForms .btn').forEach((b) => { b.disabled = !STATE.promptchanEnabled; b.title = STATE.promptchanEnabled ? '' : 'Needs a Promptchan API key'; });
   if (!STATE.settings.persona.characterImageId) steps.push('Make her reference portrait on Promptchan (Settings has the prompt), save it, and paste its image id into Settings → Persona.');
   $('setupCard').classList.toggle('hidden', !steps.length);
   $('setupCard').innerHTML = '<h2>Setup</h2><ol>' + steps.map((s) => '<li>' + s + '</li>').join('') + '</ol>';
@@ -240,6 +252,28 @@ async function loadState() {
   $('snips').querySelectorAll('button').forEach((b) => b.onclick = () => { $('pCaption').value = STATE.settings.captions[b.dataset.i]; });
 }
 
+// ---- upload ----
+const drop = $('drop');
+drop.onclick = () => $('upFiles').click();
+drop.ondragover = (e) => { e.preventDefault(); drop.style.borderColor = 'var(--accent)'; };
+drop.ondragleave = () => { drop.style.borderColor = 'var(--line)'; };
+drop.ondrop = (e) => { e.preventDefault(); drop.style.borderColor = 'var(--line)'; uploadFiles([...e.dataTransfer.files]); };
+$('upFiles').onchange = () => { uploadFiles([...$('upFiles').files]); $('upFiles').value = ''; };
+async function uploadFiles(files) {
+  const list = $('upList');
+  for (const f of files) {
+    const line = document.createElement('div'); line.textContent = 'Uploading ' + f.name + ' (' + (f.size / 1048576).toFixed(1) + ' MB)…'; list.prepend(line);
+    try {
+      const res = await fetch('/api/media/upload', { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(f.name), 'X-Label': encodeURIComponent($('upLabel').value || f.name) } });
+      if (res.status === 401) { location.href = '/login'; return; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
+      line.textContent = '✓ ' + f.name + ': added as #' + data.ids[0] + ', sending to your Fanvue vault';
+    } catch (e) { line.textContent = '✗ ' + f.name + ': ' + e.message; line.className = 'err'; }
+  }
+  loadState();
+}
+
 // ---- create ----
 $('vdModel').onchange = () => $('voiceOpts').classList.toggle('hidden', $('vdModel').value !== 'v4-voice');
 $('phGo').onclick = (e) => act(e.target, async () => {
@@ -247,7 +281,7 @@ $('phGo').onclick = (e) => act(e.target, async () => {
   toast(r.ids.length + ' photo(s) queued. They appear in Review when done.'); loadState();
 });
 $('vdGo').onclick = (e) => act(e.target, async () => {
-  const r = await api('/api/media/videos', { method: 'POST', body: { prompt: $('vdPrompt').value, videoModel: $('vdModel').value, count: $('vdCount').value, aspect: $('vdAspect').value, fromMediaId: $('vdFrom').value || undefined, dialogue: $('vdLine').value, tone: $('vdTone').value, length: $('vdLen').value, label: $('vdLabel').value } });
+  const r = await api('/api/media/videos', { method: 'POST', body: { prompt: $('vdPrompt').value, videoModel: $('vdModel').value, count: $('vdCount').value, aspect: $('vdAspect').value, fromMediaId: $('vdFrom').value || undefined, dialogue: $('vdLine').value, tone: $('vdTone').value, accent: $('vdAccent').value, length: $('vdLen').value, label: $('vdLabel').value } });
   toast(r.ids.length + ' video(s) queued (about a minute apart).'); loadState();
 });
 $('urlGo').onclick = (e) => act(e.target, async () => {

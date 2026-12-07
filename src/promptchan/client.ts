@@ -14,6 +14,7 @@ export interface VideoSubmit {
   age_slider?: number;
   dialogue?: string;
   dialogue_tone?: 'neutral' | 'seductive' | 'whisper' | 'playful';
+  dialogue_accent?: 'default' | 'american' | 'british' | 'australian' | 'latin' | 'french';
   length?: 6 | 10;
   fps?: 24 | 48;
 }
@@ -34,7 +35,8 @@ export interface ImageCreate {
 }
 
 export interface ImageResult {
-  images: string[];
+  images?: string[];
+  image_urls?: string[];
   image_ids: string[];
   saved?: boolean;
   gems_cost?: number;

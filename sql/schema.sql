@@ -40,6 +40,9 @@ create table if not exists media_items (
   updated_at             timestamptz not null default now()
 );
 create index if not exists media_items_due_idx on media_items (status, next_attempt_at);
+-- image_bytes holds any file kept in the database (generated photos, and uploads until they
+-- reach Fanvue); mime is its content type.
+alter table media_items add column if not exists mime text;
 
 -- One row per Fanvue post (one or many media, free or priced).
 -- status: queued -> posted, or failed / cancelled.
